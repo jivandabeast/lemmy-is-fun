@@ -1,0 +1,4 @@
+<resources>
+    <style name="Theme.Lif" parent="android:Theme.Material.NoActionBar" />
+    <color name="icon_background">#1F4E5F</color>
+</resources>

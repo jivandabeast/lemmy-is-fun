@@ -1,0 +1,12 @@
+# Reference APK: never commit
+*.apk
+
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
