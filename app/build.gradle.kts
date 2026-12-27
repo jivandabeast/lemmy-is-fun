@@ -25,6 +25,12 @@ android {
         }
     }
 
+    // An encrypted list of libraries that only Google can read, which F-Droid refuses.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

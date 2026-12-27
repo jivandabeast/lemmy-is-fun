@@ -1,0 +1,1 @@
+A fast, compact reader for Lemmy, with full account support

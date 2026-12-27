@@ -32,7 +32,7 @@ class LifApp : Application(), SingletonImageLoader.Factory {
             .readTimeout(40, TimeUnit.SECONDS) // Fetching a community from another server can take a while.
             .cache(Cache(cacheDir.resolve("http"), 20L * 1024 * 1024))
             .addInterceptor { chain ->
-                chain.proceed(chain.request().newBuilder().header("User-Agent", "LIF-Android/0.1").build())
+                chain.proceed(chain.request().newBuilder().header("User-Agent", "LIF-Android/${BuildConfig.VERSION_NAME}").build())
             }
             .build()
     }

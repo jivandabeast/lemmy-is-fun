@@ -1,0 +1,35 @@
+LIF is a native Android app for Lemmy, the federated, open source link-sharing and discussion network. It is built for people who like a dense list of posts, quick comment navigation and no clutter.
+
+<b>Reading</b>
+<ul>
+<li>Compact post list, or cards with large pictures</li>
+<li>Threaded comments with buttons to jump to the next, previous, parent or child comment</li>
+<li>Picture viewer with zoom, and a video player</li>
+<li>Your place in the main feed is kept between launches</li>
+<li>Light and dark themes, with an all-black option for OLED screens</li>
+</ul>
+
+<b>Taking part</b>
+<ul>
+<li>Vote, save, hide, reply, edit, delete, report and block</li>
+<li>Inbox with replies, mentions and private messages</li>
+<li>Several accounts, on the same server or different ones, with two-factor login</li>
+<li>Browse as a guest without any account</li>
+</ul>
+
+<b>Finding communities</b>
+<ul>
+<li>Search, or browse Discover, which lists communities from the servers you choose</li>
+<li>Look around a community on its own server before subscribing</li>
+</ul>
+
+<b>Privacy</b>
+<ul>
+<li>No ads, analytics or trackers</li>
+<li>LIF connects to the Lemmy servers you choose, to the sites that host the pictures, videos and links you view, and, in Discover, to the servers you switch on there</li>
+<li>Your password is not stored. The login token is encrypted on the device</li>
+</ul>
+
+This is an early version. Writing new posts from the app is not possible yet.
+
+LIF is an independent project. It is not affiliated with Lemmy, Reddit or any other app.

@@ -1,0 +1,1 @@
+First release: browse, comment, vote and message on Lemmy, with several accounts, an inbox, profiles and Discover.
