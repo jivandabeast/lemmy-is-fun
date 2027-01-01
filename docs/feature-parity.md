@@ -120,14 +120,14 @@ Lemmy also has Old, Most Comments and New Comments.
 
 | RIF behaviour | Lemmy | Stage | Notes |
 |---|---|---|---|
-| Submit link, image or text | Yes | 3 | Lemmy posts can combine all three |
-| Suggest a title from the URL | Yes | 3 | |
-| Upload an image with preview and progress | Yes | 3 | To the user's server, not Imgur |
-| Show community rules while submitting | Adapt | 3 | Show the sidebar |
+| Submit link, image or text | Yes | 3 | Built as one form, because Lemmy posts can combine all three. Sharing into LIF from other apps still to add |
+| Suggest a title from the URL | Yes | 3 | Built |
+| Upload an image with preview and progress | Yes | 3 | Built. To the user's server, not Imgur. Offers to shrink pictures over 4 MB |
+| Show community rules while submitting | Adapt | 3 | Built: a button opens the sidebar |
 | Formatting bar: bold, italic, strike, spoiler, link | Local | 2 | Use Lemmy's spoiler syntax |
 | Quote the parent when replying | Local | 2 | |
 | Drafts for posts, comments and messages; saved when sending fails | Local | 3 | Never lose text, so autosave from stage 2 |
-| Crosspost | Adapt | 3 | A new post linking to the original |
+| Crosspost | Adapt | 3 | Built: a new post naming the original and quoting its text |
 | Per-post inbox reply toggle | Drop | | |
 
 ## Media and links

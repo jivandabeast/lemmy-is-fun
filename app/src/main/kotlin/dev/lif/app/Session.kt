@@ -11,6 +11,7 @@ import dev.lif.lemmy.InboxItem
 import dev.lif.lemmy.LemmyApi
 import dev.lif.lemmy.LemmyException
 import dev.lif.lemmy.LemmyV3Client
+import dev.lif.lemmy.PostForm
 import dev.lif.lemmy.PostView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ class Session(private val app: LifApp, val host: String, val account: Account?) 
     var lastHidden by mutableStateOf<PostView?>(null)
     /** What the editor is about to change or answer, handed over when it opens. */
     var editorText: String? = null
+    var editorPost: PostForm? = null
 
     private var unreadChecked = 0L
 

@@ -195,11 +195,12 @@ fun MoreItems(view: PostView, onCommunity: () -> Unit, pick: (() -> Unit) -> (()
     val mine = actions.session.isMe(view.creator.id)
     @Composable fun item(label: String, action: () -> Unit) = DropdownMenuItem({ Text(label) }, pick(action))
     if (inComments) item("Reply") { actions.reply(view) }
-    if (inComments && mine) item("Edit text") { actions.edit(view) }
+    if (inComments && mine) item("Edit") { actions.edit(view) }
     item("View ${view.community.address}", onCommunity)
     item("View ${view.creator.address}") { actions.onProfile(view.creator) }
     view.post.url?.let { url -> item("Open link in browser") { context.openInBrowser(url) } }
     item("Open comments in browser") { context.openInBrowser(view.post.apId) }
+    if (!view.post.deleted) item("Crosspost") { actions.crosspost(view) }
     if (mine) {
         if (view.post.deleted) item("Restore") { actions.setDeleted(view, false) } else item("Delete") { actions.delete(view) }
     } else if (actions.loggedIn) {

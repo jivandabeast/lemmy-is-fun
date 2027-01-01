@@ -11,6 +11,8 @@ start)
     podman run -d --pod lif-test --name lif-test-db -e POSTGRES_USER=lemmy -e POSTGRES_PASSWORD=lemmy \
         docker.io/library/postgres:17-alpine >/dev/null
     until podman exec lif-test-db pg_isready -q -h 127.0.0.1 -U lemmy; do sleep 0.5; done
+    podman run -d --pod lif-test --name lif-test-pictures -v ./fake-pictrs.py:/fake-pictrs.py:ro,Z \
+        docker.io/library/python:3.11-slim python3 /fake-pictrs.py >/dev/null
     podman run -d --pod lif-test --name lif-test-lemmy -v ./lemmy.hjson:/config/config.hjson:ro,Z \
         docker.io/dessalines/lemmy:0.19.22 >/dev/null
     python3 seed.py

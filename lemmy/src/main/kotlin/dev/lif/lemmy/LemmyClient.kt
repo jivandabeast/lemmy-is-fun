@@ -1,6 +1,7 @@
 package dev.lif.lemmy
 
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
@@ -20,11 +21,13 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 
 /** [code] is Lemmy's own name for the error, when it sent one. */
 class LemmyException(message: String, cause: Throwable? = null, val code: String? = null) : IOException(message, cause) {
@@ -62,7 +65,15 @@ interface LemmyApi {
     suspend fun savePost(id: Long, save: Boolean): PostView
     suspend fun hidePost(id: Long, hide: Boolean)
     suspend fun markPostRead(id: Long)
-    suspend fun editPost(id: Long, body: String): PostView
+    /** Takes a [PostForm.cleaned] form. Its community is replaced by [communityId]. */
+    suspend fun createPost(communityId: Long, form: PostForm): PostView
+    /** Changes everything but the community, which is fixed once a post exists. */
+    suspend fun editPost(id: Long, form: PostForm): PostView
+    /** The title of the page at [url], if it has one. */
+    suspend fun linkTitle(url: String): String?
+    /** [onProgress] gets the part sent so far, from 0 to 1, on any thread. */
+    suspend fun uploadImage(image: ImageUpload, onProgress: (Float) -> Unit): UploadedImage
+    suspend fun deleteImage(image: UploadedImage)
     suspend fun deletePost(id: Long, delete: Boolean): PostView
     suspend fun reportPost(id: Long, reason: String)
     suspend fun voteComment(id: Long, vote: Int): CommentView
@@ -204,8 +215,54 @@ class LemmyV3Client(
     override suspend fun markPostRead(id: Long) =
         act("POST", "post/mark_as_read", "post_ids" to listOf(id), "read" to true)
 
-    override suspend fun editPost(id: Long, body: String): PostView =
-        send<PostResponse>("PUT", "post", "post_id" to id, "body" to body).postView
+    override suspend fun createPost(communityId: Long, form: PostForm): PostView = send<PostResponse>(
+        "POST", "post", "community_id" to communityId, "name" to form.title, "url" to form.url.ifEmpty { null },
+        "body" to form.text.ifEmpty { null }, "nsfw" to form.nsfw,
+    ).postView
+
+    // An empty link or text takes away the old one, while a missing field would keep it.
+    override suspend fun editPost(id: Long, form: PostForm): PostView = send<PostResponse>(
+        "PUT", "post", "post_id" to id, "name" to form.title, "url" to form.url, "body" to form.text, "nsfw" to form.nsfw,
+    ).postView
+
+    override suspend fun linkTitle(url: String): String? =
+        get<LinkResponse>("post/site_metadata", "url" to url).metadata.title?.trim()?.ifEmpty { null }
+
+    override suspend fun uploadImage(image: ImageUpload, onProgress: (Float) -> Unit): UploadedImage {
+        val content = object : RequestBody() {
+            override fun contentType() = image.type.toMediaType()
+            override fun contentLength() = image.size
+            override fun writeTo(sink: BufferedSink) {
+                image.open().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sink.write(buffer, 0, count)
+                        sent += count
+                        if (image.size > 0) onProgress((sent.toFloat() / image.size).coerceAtMost(1f))
+                    }
+                }
+            }
+        }
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("images[]", image.name, content).build()
+        val request = authorized(Request.Builder().url(base.newBuilder().addPathSegments("pictrs/image").build()).post(form))
+        // A large picture on a slow connection takes longer than other calls may.
+        val patient = http.newBuilder().callTimeout(10, TimeUnit.MINUTES).writeTimeout(1, TimeUnit.MINUTES).readTimeout(2, TimeUnit.MINUTES).build()
+        val answer = read<UploadResponse>(
+            patient.newCall(request.build()).awaitBody { code, body ->
+                if (code == 413) LemmyException("This picture is too large for ${base.host}") else error(code, body)
+            },
+        )
+        val file = answer.files?.firstOrNull() ?: throw LemmyException("${base.host} didn't take the picture: ${answer.msg}")
+        return UploadedImage(base.newBuilder().addPathSegments("pictrs/image/${file.file}").build().toString(), file.file, file.deleteToken)
+    }
+
+    override suspend fun deleteImage(image: UploadedImage) {
+        val url = base.newBuilder().addPathSegments("pictrs/image/delete/${image.deleteToken}/${image.file}").build()
+        http.newCall(authorized(Request.Builder().url(url)).build()).awaitBody(::error)
+    }
 
     override suspend fun deletePost(id: Long, delete: Boolean): PostView =
         send<PostResponse>("POST", "post/delete", "post_id" to id, "deleted" to delete).postView
@@ -306,11 +363,13 @@ class LemmyV3Client(
     private suspend fun fetch(path: String, build: Request.Builder.(HttpUrl.Builder) -> Request.Builder): String {
         val url = base.newBuilder().addPathSegments("api/v3/$path")
         val request = Request.Builder().url(base).build(url).url(url.build()).header("Accept", "application/json")
-        if (token != null) {
-            // The shared cache doesn't know who is asking, so personal answers must stay out of it.
-            request.header("Authorization", "Bearer $token").cacheControl(CacheControl.Builder().noCache().noStore().build())
-        }
-        return http.newCall(request.build()).awaitBody(::error)
+        return http.newCall(authorized(request).build()).awaitBody(::error)
+    }
+
+    private fun authorized(request: Request.Builder): Request.Builder {
+        if (token == null) return request
+        // The shared cache doesn't know who is asking, so personal answers must stay out of it.
+        return request.header("Authorization", "Bearer $token").cacheControl(CacheControl.Builder().noCache().noStore().build())
     }
 
     private fun error(code: Int, body: String): LemmyException {

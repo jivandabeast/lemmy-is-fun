@@ -270,6 +270,7 @@ fun FeedScreen(app: LifApp, route: FeedRoute, nav: NavController) {
                                     }
                                     return@Menu
                                 }
+                                if (actions.loggedIn) DropdownMenuItem({ Text("New post") }, pick { actions.newPost(route.community) })
                                 if (route.community != null) shown.firstOrNull()?.community?.let { community ->
                                     val on = actions.isSubscribed(community.address)
                                     DropdownMenuItem({ Text(if (on) "Unsubscribe" else "Subscribe") }, pick { actions.subscribe(community, !on) })

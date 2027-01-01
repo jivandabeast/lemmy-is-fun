@@ -62,6 +62,9 @@ import kotlinx.serialization.Serializable
 /** [kind] is an [EditorKind]. [targetId] is the comment being answered or edited, or who gets the message. */
 @Serializable data class EditorRoute(val kind: String, val postId: Long = 0, val targetId: Long = 0, val name: String = "")
 
+/** [kind] is a [PostEditorKind]. [postId] is the post being edited or crossposted. */
+@Serializable data class PostEditorRoute(val kind: String, val postId: Long = 0)
+
 /** The thread around a comment, starting up to [above] levels higher. */
 fun threadAt(postId: Long, comment: Comment, above: Int): ThreadRoute {
     val parents = comment.path.split('.').drop(1).dropLast(1).mapNotNull { it.toLongOrNull() }
@@ -122,6 +125,7 @@ class MainActivity : ComponentActivity() {
         val actions = remember {
             settings.host?.let {
                 Actions(app.session(it, account), app, onLogin = { nav.navigate(LoginRoute(it)) }, onEditor = { route -> nav.navigate(route) },
+                    onPostEditor = { route -> nav.navigate(route) },
                     onProfile = { person -> nav.navigate(ProfileRoute(person.address)) })
             }
         }
@@ -169,6 +173,13 @@ class MainActivity : ComponentActivity() {
                     // Sending can finish after leaving, when going back again would close the wrong screen.
                     EditorScreen(app, actions.session, settings, entry.toRoute()) {
                         if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
+                    }
+                }
+                composable<PostEditorRoute> { entry ->
+                    PostEditorScreen(app, actions.session, settings, entry.toRoute()) { created ->
+                        if (nav.currentBackStackEntry?.id != entry.id) return@PostEditorScreen
+                        nav.popBackStack()
+                        if (created != null) nav.navigate(ThreadRoute(created))
                     }
                 }
                 browsing(app, nav)
@@ -234,7 +245,7 @@ class MainActivity : ComponentActivity() {
         val nav = rememberNavController()
         val session = viewModel { PreviewModel(app, route.host) }.session
         val actions = remember(session) {
-            Actions(session, app, onLogin = {}, onEditor = {}, onProfile = { nav.navigate(ProfileRoute(it.address)) },
+            Actions(session, app, onLogin = {}, onEditor = {}, onPostEditor = {}, onProfile = { nav.navigate(ProfileRoute(it.address)) },
                 preview = Preview(home, onClose = { outer.popBackStack() }, onOpenAtHome = { outer.navigate(FeedRoute(community = it)) }))
         }
         val openLink = linkOpener(nav, route.host, browser) { name ->

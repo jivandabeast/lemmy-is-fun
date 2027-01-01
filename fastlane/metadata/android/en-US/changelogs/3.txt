@@ -1,0 +1,4 @@
+- Write posts with a link, a picture or text. Start from the ⋮ menu.
+- Crosspost from a post's ⋯ menu.
+- Edit the title, link and NSFW setting of your posts, not only the text.
+- Unsent posts are kept as drafts.

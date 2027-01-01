@@ -90,13 +90,32 @@ class AccountServerTest {
         assertEquals("hello", (InboxPager(tester, InboxFilter.Sent, me).next().first() as InboxItem.Message).view.privateMessage.content)
     }
 
+    @Test fun `creates, edits and crossposts posts with a picture`() = runBlocking {
+        val community = other.community("testing").communityView.community.id
+        val png = java.util.Base64.getDecoder()
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        val image = other.uploadImage(ImageUpload("picture.png", "image/png", png.size.toLong()) { png.inputStream() }) {}
+        val made = other.createPost(community, PostForm(title = "With a picture", url = image.url, text = "body"))
+        assertEquals(image.url, made.post.url)
+        val copy = other.createPost(community, crosspost(made.post))
+        assertEquals("cross-posted from: ${made.post.apId}\n\n> body", copy.post.body)
+        val edited = other.editPost(made.post.id, PostForm(title = "Without one", nsfw = true)).post
+        assertEquals("Without one", edited.name)
+        assertNull(edited.url)
+        assertTrue(edited.body.isNullOrEmpty())
+        assertTrue(edited.nsfw)
+        other.deletePost(made.post.id, true)
+        other.deletePost(copy.post.id, true)
+        other.deleteImage(image)
+    }
+
     @Test fun `subscribes, edits a post and logs out`() = runBlocking {
         val community = other.community("testing").communityView.community.id
         assertTrue(other.subscribe(community, true).isSubscribed)
         assertTrue(other.site().myUser!!.follows.any { it.community.id == community })
         assertFalse(other.subscribe(community, false).isSubscribed)
         val filler = posts(other).first { it.post.name == "Filler post 4" }.post.id
-        assertEquals("new text", other.editPost(filler, "new text").post.body)
+        assertEquals("new text", other.editPost(filler, PostForm(title = "Filler post 4", text = "new text")).post.body)
         val leaving = logIn("other")
         assertNotNull(leaving.site().myUser)
         leaving.logout()

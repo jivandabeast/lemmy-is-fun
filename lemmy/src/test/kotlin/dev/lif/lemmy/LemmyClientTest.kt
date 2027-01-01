@@ -95,4 +95,42 @@ class LemmyClientTest {
         assertNull(LemmyV3Client.parseHost("me@lemmy.ml"))
         assertNull(LemmyV3Client.parseHost(""))
     }
+
+    private val postReply = """{"post_view":{"post":{"id":5,"name":"Hi"},"creator":{"id":1,"name":"ann"},"community":{"id":2,"name":"linux"}}}"""
+
+    @Test fun `creates posts without the empty parts but clears them when editing`() = runBlocking {
+        reply(postReply)
+        api.createPost(2, PostForm(title = "Hi"))
+        assertEquals("""{"community_id":2,"name":"Hi","nsfw":false}""", server.takeRequest().body?.utf8())
+        reply(postReply)
+        api.editPost(5, PostForm(title = "Hi"))
+        assertEquals("""{"post_id":5,"name":"Hi","url":"","body":"","nsfw":false}""", server.takeRequest().body?.utf8())
+    }
+
+    @Test fun `uploads a picture and can take it back`() = runBlocking {
+        reply("""{"msg":"ok","files":[{"file":"ab.png","delete_token":"tok"}]}""", 201)
+        val bytes = ByteArray(200_000) { it.toByte() }
+        var progress = 0f
+        val image = LemmyV3Client(server.url("/"), OkHttpClient(), "secret")
+            .uploadImage(ImageUpload("picture.png", "image/png", bytes.size.toLong()) { bytes.inputStream() }) { progress = it }
+        assertEquals(server.url("/pictrs/image/ab.png").toString(), image.url)
+        assertEquals(1f, progress)
+        val sent = server.takeRequest()
+        assertEquals("/pictrs/image", sent.url.encodedPath)
+        assertEquals("Bearer secret", sent.headers["Authorization"])
+        assertTrue(sent.body!!.size > bytes.size)
+        reply("")
+        api.deleteImage(image)
+        assertEquals("/pictrs/image/delete/tok/ab.png", server.takeRequest().url.encodedPath)
+    }
+
+    @Test fun `explains refused pictures`() {
+        fun upload() = assertThrows(LemmyException::class.java) {
+            runBlocking { api.uploadImage(ImageUpload("a.png", "image/png", 1) { ByteArray(1).inputStream() }) {} }
+        }.message
+        reply("<html>", 413)
+        assertEquals("This picture is too large for ${server.hostName}", upload())
+        reply("""{"msg":"Unsupported format","files":null}""")
+        assertEquals("${server.hostName} didn't take the picture: Unsupported format", upload())
+    }
 }

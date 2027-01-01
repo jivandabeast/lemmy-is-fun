@@ -16,9 +16,11 @@ import dev.lif.lemmy.CommentView
 import dev.lif.lemmy.Community
 import dev.lif.lemmy.LemmyException
 import dev.lif.lemmy.Person
+import dev.lif.lemmy.PostForm
 import dev.lif.lemmy.PostView
 import dev.lif.lemmy.address
 import dev.lif.lemmy.communityNameOn
+import dev.lif.lemmy.crosspost
 import dev.lif.lemmy.voted
 import kotlinx.coroutines.launch
 
@@ -42,6 +44,7 @@ class Actions(
     private val app: LifApp,
     val onLogin: () -> Unit,
     private val onEditor: (EditorRoute) -> Unit,
+    private val onPostEditor: (PostEditorRoute) -> Unit,
     val onProfile: (Person) -> Unit,
     val preview: Preview? = null,
 ) {
@@ -105,9 +108,21 @@ class Actions(
         onEditor(EditorRoute(EditorKind.EditComment.name, targetId = comment.comment.id))
     }
 
-    fun edit(post: PostView) {
-        session.editorText = post.post.body.orEmpty()
-        onEditor(EditorRoute(EditorKind.EditPost.name, post.post.id))
+    /** Starts a post, in [community] if given. */
+    fun newPost(community: String?) = asUser("post") {
+        session.editorPost = PostForm(community = community.orEmpty())
+        onPostEditor(PostEditorRoute(PostEditorKind.New.name))
+    }
+
+    fun crosspost(view: PostView) = asUser("crosspost") {
+        session.editorPost = crosspost(view.post)
+        onPostEditor(PostEditorRoute(PostEditorKind.Crosspost.name, view.post.id))
+    }
+
+    fun edit(view: PostView) {
+        val post = view.post
+        session.editorPost = PostForm(view.community.address, post.name, post.url.orEmpty(), post.body.orEmpty(), post.nsfw)
+        onPostEditor(PostEditorRoute(PostEditorKind.Edit.name, post.id))
     }
 
     fun message(person: Person, quote: String?) = asUser("send messages") {

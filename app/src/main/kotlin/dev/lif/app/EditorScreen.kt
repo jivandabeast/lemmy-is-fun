@@ -38,14 +38,14 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-enum class EditorKind { Reply, EditComment, EditPost, Message }
+enum class EditorKind { Reply, EditComment, Message }
 
 /** Writes a reply, an edit or a private message. Unsent text is kept as a draft. */
 @OptIn(FlowPreview::class)
 @Composable
 fun EditorScreen(app: LifApp, session: Session, settings: Settings, route: EditorRoute, onClose: () -> Unit) {
     val kind = EditorKind.valueOf(route.kind)
-    val editing = kind == EditorKind.EditComment || kind == EditorKind.EditPost
+    val editing = kind == EditorKind.EditComment
     val me = session.account?.address.orEmpty()
     val draftKey = "$me ${route.kind} ${route.postId} ${route.targetId}"
     // The original when editing, or what is being answered. It comes from memory, so it's gone if Android restarted the app.
@@ -55,7 +55,6 @@ fun EditorScreen(app: LifApp, session: Session, settings: Settings, route: Edito
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var leaving by remember { mutableStateOf(false) }
-    var linking by remember { mutableStateOf(false) }
     var ready by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -94,7 +93,6 @@ fun EditorScreen(app: LifApp, session: Session, settings: Settings, route: Edito
                         session.written.add(0, sent)
                     }
                     EditorKind.EditComment -> session.comments.update(session.api.editComment(route.targetId, content))
-                    EditorKind.EditPost -> session.posts.update(session.api.editPost(route.postId, content))
                     EditorKind.Message -> session.api.sendMessage(route.targetId, content)
                 }
                 app.drafts.remove(draftKey)
@@ -115,7 +113,6 @@ fun EditorScreen(app: LifApp, session: Session, settings: Settings, route: Edito
         EditorKind.Reply -> "Reply to ${route.name}"
         EditorKind.Message -> "Message to ${route.name}"
         EditorKind.EditComment -> "Edit comment"
-        EditorKind.EditPost -> "Edit post text"
     }
     Scaffold(
         topBar = {
@@ -139,13 +136,7 @@ fun EditorScreen(app: LifApp, session: Session, settings: Settings, route: Edito
                 enabled = !sending,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
-            if (settings.formattingBar) Row(Modifier.horizontalScroll(rememberScrollState())) {
-                CompactButton("bold") { text = text.wrap("**") }
-                CompactButton("italic") { text = text.wrap("*") }
-                CompactButton("strike") { text = text.wrap("~~") }
-                CompactButton("spoiler") { text = text.spoiler() }
-                CompactButton("link") { linking = true }
-            }
+            if (settings.formattingBar) FormattingBar(text) { text = it }
         }
     }
 
@@ -155,9 +146,22 @@ fun EditorScreen(app: LifApp, session: Session, settings: Settings, route: Edito
             CompactButton("discard it") { close(keepDraft = false) }
         }
     }
+}
+
+/** Buttons that format the selection, or what is typed next. */
+@Composable
+fun FormattingBar(text: TextFieldValue, onChange: (TextFieldValue) -> Unit) {
+    var linking by remember { mutableStateOf(false) }
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        CompactButton("bold") { onChange(text.wrap("**")) }
+        CompactButton("italic") { onChange(text.wrap("*")) }
+        CompactButton("strike") { onChange(text.wrap("~~")) }
+        CompactButton("spoiler") { onChange(text.spoiler()) }
+        CompactButton("link") { linking = true }
+    }
     if (linking) LinkDialog(text.text.substring(text.selection.min, text.selection.max), { linking = false }) { label, address ->
         linking = false
-        text = text.link(label, address)
+        onChange(text.link(label, address))
     }
 }
 

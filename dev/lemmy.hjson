@@ -5,5 +5,6 @@
   port: 8536
   tls_enabled: false
   database: { uri: "postgres://lemmy:lemmy@127.0.0.1:5432/lemmy" }
+  pictrs: { url: "http://127.0.0.1:8080/", api_key: "lif-test-only" }
   setup: { admin_username: "tester", admin_password: "lif-test-only", site_name: "LIF test" }
 }
