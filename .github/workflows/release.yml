@@ -1,0 +1,67 @@
+# Pushing a tag such as v0.1 tests, builds and signs the app, and publishes it as a release.
+# Needs two repository secrets: SIGNING_KEYSTORE (the keystore file in base64) and SIGNING_PASSWORD.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Keeps the write token away from the build.
+          persist-credentials: false
+
+      - name: Test and build
+        run: ./gradlew --no-daemon test lintDebug :app:assembleRelease
+
+      - name: Check the version
+        run: |
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk")
+          name=$(sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+          code=$(sed -n "s/^package:.* versionCode='\([^']*\)'.*/\1/p" <<< "$badging")
+          if [ "$GITHUB_REF_NAME" != "v$name" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but versionName is $name"
+            exit 1
+          fi
+          notes=fastlane/metadata/android/en-US/changelogs/$code.txt
+          if [ ! -f "$notes" ]; then
+            echo "::error::$notes is missing"
+            exit 1
+          fi
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "SIGNED=lif-$name.apk" >> "$GITHUB_ENV"
+          echo "NOTES=$notes" >> "$GITHUB_ENV"
+
+      # The key is only available here, after the build has finished.
+      - name: Sign
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE" ] || [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Add the SIGNING_KEYSTORE and SIGNING_PASSWORD repository secrets"
+            exit 1
+          fi
+          keystore=$RUNNER_TEMP/release.jks
+          trap 'rm -f "$keystore"' EXIT
+          base64 -d <<< "$SIGNING_KEYSTORE" > "$keystore"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$apksigner" sign --alignment-preserved true --ks "$keystore" --ks-pass env:SIGNING_PASSWORD \
+            --out "$SIGNED" "$APK"
+          "$apksigner" verify --print-certs "$SIGNED"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$SIGNED" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "LIF ${GITHUB_REF_NAME#v}" --notes-file "$NOTES"

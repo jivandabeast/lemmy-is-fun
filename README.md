@@ -20,6 +20,12 @@ LIF follows the way RIF, a much-missed Reddit reader, worked: a dense list of po
 - **Accounts:** several at once, on any mix of servers, with two-factor login. You can also browse as a guest.
 - **Discover:** communities from the servers you choose, in one list. Look around a community on its own server before subscribing.
 
+## Installing
+
+Download the APK from the [releases page](https://github.com/jivandabeast/lemmy-is-fun/releases), or add `https://github.com/jivandabeast/lemmy-is-fun` to [Obtainium](https://github.com/ImranR98/Obtainium) to be told about updates.
+
+LIF isn't registered with Google's [developer verification](https://developer.android.com/developer-verification). Where Android enforces it, you'll need to turn on the "advanced flow" once to install LIF.
+
 ## Status
 
 LIF is at an early stage. You can't yet write new posts, message someone who hasn't written to you first, or manage your blocks in one list. The full list of what is done and planned is in [docs/feature-parity.md](docs/feature-parity.md).
@@ -51,6 +57,10 @@ The app will be in `app/build/outputs/apk/debug/`. `app` holds the interface, an
 ```sh
 LEMMY_TEST_SERVER=localhost:8536 ./gradlew :lemmy:test --rerun
 ```
+
+## Releasing
+
+Raise `versionCode` and `versionName` in `app/build.gradle.kts`, describe the changes in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, then push a tag that matches the version, such as `v0.2`. [GitHub Actions](.github/workflows/release.yml) tests, builds, signs and publishes it.
 
 ## How it is made
 

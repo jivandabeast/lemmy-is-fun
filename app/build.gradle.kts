@@ -11,7 +11,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.lif.app"
+        applicationId = "io.github.jivandabeast.lif"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
