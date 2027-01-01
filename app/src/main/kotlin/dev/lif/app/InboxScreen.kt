@@ -24,8 +24,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -48,18 +50,20 @@ import dev.lif.lemmy.address
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-class InboxViewModel(private val session: Session) : ViewModel() {
-    var filter by mutableStateOf(InboxFilter.All); private set
+class InboxViewModel(private val session: Session, unread: Boolean) : ViewModel() {
+    var filter by mutableStateOf(if (unread) InboxFilter.Unread else InboxFilter.All); private set
     var items by mutableStateOf(emptyList<InboxItem>()); private set
     var loading by mutableStateOf(true); private set
     var refreshing by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     var atEnd by mutableStateOf(false); private set
     var selected by mutableStateOf<String?>(null)
+    /** Goes up each time the list starts over, which takes the reader to the top. */
+    var generation by mutableIntStateOf(0); private set
     private var pager = newPager()
     private var job: Job? = null
 
-    init { load() }
+    init { load(replace = true) }
 
     private fun newPager() = InboxPager(session.api, filter, session.account?.personId ?: 0)
 
@@ -97,6 +101,10 @@ class InboxViewModel(private val session: Session) : ViewModel() {
                 next.forEach { if (it is InboxItem.OnComment) session.comments.update(it.view, always = false) }
                 items = ((if (replace) emptyList() else items) + next).distinctBy { it.key }
                 atEnd = source.atEnd
+                if (replace) {
+                    generation++
+                    if (filter == InboxFilter.All || filter == InboxFilter.Unread) session.sawMail(next)
+                }
             } catch (e: LemmyException) {
                 if (e.isLoginRefused) session.expired = true
                 error = e.message
@@ -124,10 +132,10 @@ class InboxViewModel(private val session: Session) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(nav: NavController) {
+fun InboxScreen(nav: NavController, unread: Boolean) {
     val actions = LocalActions.current
     val session = actions.session
-    val model = viewModel { InboxViewModel(session) }
+    val model = viewModel { InboxViewModel(session, unread) }
     val list = rememberLazyListState()
     var filtering by remember { mutableStateOf(false) }
 
@@ -184,13 +192,20 @@ fun InboxScreen(nav: NavController) {
                 item(key = "end") {
                     LoadState(
                         model.loading && !model.refreshing, model.error,
-                        if (model.atEnd && model.items.isEmpty()) "Nothing here" else null, model::load,
+                        if (model.atEnd && model.items.isEmpty()) "Nothing here" else null,
+                        { model.load(replace = model.items.isEmpty()) },
                     )
                 }
             }
         }
     }
     LaunchedEffect(model) { session.checkUnread(now = true) }
+    // A lazy list holds its place when items appear above, here above the loading row, so go to the top explicitly.
+    var shownGeneration by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(model.generation) {
+        if (model.generation != shownGeneration) list.scrollToItem(0)
+        shownGeneration = model.generation
+    }
     LaunchedEffect(list, model) {
         snapshotFlow {
             val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0

@@ -49,6 +49,7 @@ data class Settings(
     /** Lines of post text shown on a card; 0 hides it. */
     val cardTextLines: Int = 5,
     val formattingBar: Boolean = false,
+    val mailCheck: MailCheck = MailCheck.Off,
 )
 
 private val Context.store by preferencesDataStore("settings")
@@ -71,6 +72,7 @@ class SettingsStore(private val context: Context) {
     private val postTap = stringPreferencesKey("post_tap")
     private val cards = booleanPreferencesKey("cards")
     private val cardText = intPreferencesKey("card_text_lines")
+    private val mailCheck = stringPreferencesKey("mail_check")
     private val visited = stringPreferencesKey("visited")
 
     val settings: Flow<Settings> = context.store.data.map(::read)
@@ -95,6 +97,7 @@ class SettingsStore(private val context: Context) {
             cards = p[cards] ?: d.cards,
             cardTextLines = p[cardText] ?: d.cardTextLines,
             formattingBar = p[formatting] ?: d.formattingBar,
+            mailCheck = enumOr(p[mailCheck], d.mailCheck),
         )
     }
 
@@ -121,6 +124,7 @@ class SettingsStore(private val context: Context) {
             p[postTap] = next.postTap.name
             p[cards] = next.cards
             p[cardText] = next.cardTextLines
+            p[mailCheck] = next.mailCheck.name
         }
     }
 

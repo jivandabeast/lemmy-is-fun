@@ -1,5 +1,6 @@
 package dev.lif.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,8 +16,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
@@ -55,7 +58,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PreviewRoute(val host: String, val name: String)
 @Serializable data class LoginRoute(val host: String)
 @Serializable data object AccountsRoute
-@Serializable data object InboxRoute
+@Serializable data class InboxRoute(val unread: Boolean = false)
 /** [kind] is an [EditorKind]. [targetId] is the comment being answered or edited, or who gets the message. */
 @Serializable data class EditorRoute(val kind: String, val postId: Long = 0, val targetId: Long = 0, val name: String = "")
 
@@ -66,9 +69,20 @@ fun threadAt(postId: Long, comment: Comment, above: Int): ThreadRoute {
 }
 
 class MainActivity : ComponentActivity() {
+    /** Address of the account whose inbox a tapped notification asks for, until it is open. */
+    private var inboxOf by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        inboxOf = intent.getStringExtra(INBOX_OF)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Coming back through the recent apps list brings the same intent, which was dealt with before.
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) inboxOf = intent.getStringExtra(INBOX_OF)
         val app = application as LifApp
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -83,6 +97,12 @@ class MainActivity : ComponentActivity() {
                     val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
                     else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                     enableEdgeToEdge(style, style)
+                }
+                LaunchedEffect(inboxOf) {
+                    val wanted = inboxOf ?: return@LaunchedEffect
+                    if (wanted == account?.address) return@LaunchedEffect // AppNavigation opens it.
+                    val other = known.firstOrNull { it.address == wanted }
+                    if (other != null) app.switchTo(other) else inboxOf = null
                 }
                 LifTheme(current) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -144,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 }
                 composable<LoginRoute> { LoginScreen(app, it.toRoute<LoginRoute>().host) { nav.popBackStack() } }
                 composable<AccountsRoute> { AccountsScreen(app, actions) { nav.popBackStack() } }
-                composable<InboxRoute> { InboxScreen(nav) }
+                composable<InboxRoute> { InboxScreen(nav, it.toRoute<InboxRoute>().unread) }
                 composable<EditorRoute> { entry ->
                     // Sending can finish after leaving, when going back again would close the wrong screen.
                     EditorScreen(app, actions.session, settings, entry.toRoute()) {
@@ -159,6 +179,11 @@ class MainActivity : ComponentActivity() {
                 composable<SettingsRoute> {
                     SettingsScreen(app, settings, onAddServer = { nav.navigate(ServerRoute) }) { nav.popBackStack() }
                 }
+            }
+            LaunchedEffect(inboxOf) {
+                if (account == null || inboxOf != account.address) return@LaunchedEffect
+                inboxOf = null
+                nav.navigate(InboxRoute(unread = true)) { popUpTo<InboxRoute> { inclusive = true } }
             }
             AskDialog(actions)
             if (actions.session.expired && account != null) Dialog(
@@ -184,6 +209,10 @@ class MainActivity : ComponentActivity() {
             is LinkTarget.Web -> openWeb(target.url, browser, nav)
             null -> toast("Can't open this link")
         }
+    }
+
+    companion object {
+        const val INBOX_OF = "inbox_of"
     }
 
     /** The screens that work the same on any server, for a user or a guest. */

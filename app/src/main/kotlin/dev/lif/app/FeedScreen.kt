@@ -255,7 +255,7 @@ fun FeedScreen(app: LifApp, route: FeedRoute, nav: NavController) {
                         },
                     ) {
                         if (preview != null) route.community?.let { name -> SubscribeButton(preview.home, actions.nameAtHome(name)) }
-                        if (session.unread > 0) CompactButton("✉\uFE0E ${session.unread}") { nav.navigate(InboxRoute) }
+                        if (session.unread > 0) CompactButton("✉\uFE0E ${session.unread}") { nav.navigate(InboxRoute()) }
                         GlyphButton("⌕", "Search posts") { nav.navigate(SearchRoute(route.community)) }
                         Box {
                             GlyphButton("⋮", "More") { menu = true }
@@ -277,7 +277,7 @@ fun FeedScreen(app: LifApp, route: FeedRoute, nav: NavController) {
                                 if (actions.loggedIn) {
                                     DropdownMenuItem({ Text("Profile") }, pick { session.account?.let { nav.navigate(ProfileRoute(it.name)) } })
                                     val mail = if (session.unread > 0) "Inbox (${session.unread})" else "Inbox"
-                                    DropdownMenuItem({ Text(mail) }, pick { nav.navigate(InboxRoute) })
+                                    DropdownMenuItem({ Text(mail) }, pick { nav.navigate(InboxRoute()) })
                                     DropdownMenuItem({ Text("Saved posts") }, pick { nav.navigate(FeedRoute(saved = true)) })
                                 } else DropdownMenuItem({ Text("Log in") }, pick(actions.onLogin))
                                 DropdownMenuItem({ Text("Settings") }, pick { nav.navigate(SettingsRoute) })

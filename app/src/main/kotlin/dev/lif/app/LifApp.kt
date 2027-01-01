@@ -16,7 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -25,6 +27,7 @@ class LifApp : Application(), SingletonImageLoader.Factory {
     val settings by lazy { SettingsStore(this) }
     val accounts by lazy { AccountStore(this) }
     val drafts by lazy { DraftStore(this) }
+    val mail by lazy { MailNotifier(this) }
 
     val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -40,6 +43,13 @@ class LifApp : Application(), SingletonImageLoader.Factory {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var session: Session? = null
     val feeds by lazy { FeedStore(noBackupFilesDir.resolve("feed.json"), scope) }
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            settings.settings.map { it.mailCheck }.distinctUntilChanged().collect { MailJob.schedule(this@LifApp, it) }
+        }
+    }
 
     /** The same session for as long as the server and login stay the same, even if the screen is rebuilt. */
     fun session(host: String, account: Account?): Session {
@@ -71,6 +81,7 @@ class LifApp : Application(), SingletonImageLoader.Factory {
         scope.launch {
             settings.update { if (it.account == account.address) it.copy(account = null) else it }
             accounts.remove(account.address)
+            mail.forget(account)
             try {
                 LemmyV3Client.forHost(account.host, http, account.token).logout()
             } catch (_: LemmyException) {

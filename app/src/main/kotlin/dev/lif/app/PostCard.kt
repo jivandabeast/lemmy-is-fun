@@ -103,14 +103,15 @@ private fun CardImage(view: PostView, onClick: () -> Unit) {
     // Knowing the shape in advance stops the list from jumping as pictures arrive. Some servers don't send it,
     // so it is learned from the picture and kept for scrolling back. Very tall ones are cropped.
     val known = view.imageDetails?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height }
-    val ratio = if (view.post.nsfw) 16f / 9 else (known ?: learnedRatios[url] ?: (16f / 9)).coerceIn(0.45f, 4f)
+    val hidden = view.hidesPicture
+    val ratio = if (hidden) 16f / 9 else (known ?: learnedRatios[url] ?: (16f / 9)).coerceIn(0.45f, 4f)
     val label = if (view.post.url != null) "Open link" else "Open comments"
     Box(
         Modifier.fillMaxWidth().aspectRatio(ratio).background(LocalListColors.current.panel)
             .clickable(onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        if (view.post.nsfw) Text("nsfw", color = LocalListColors.current.nsfw)
+        if (hidden) Text("nsfw", color = LocalListColors.current.nsfw)
         else AsyncImage(
             model = sizedImage(url, 1080), contentDescription = null,
             onSuccess = { if (known == null) learnedRatios[url] = it.result.image.run { width.toFloat() / height } },

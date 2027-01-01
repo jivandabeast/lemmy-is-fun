@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.lif.lemmy.CommentView
 import dev.lif.lemmy.Community
+import dev.lif.lemmy.InboxItem
 import dev.lif.lemmy.LemmyApi
 import dev.lif.lemmy.LemmyException
 import dev.lif.lemmy.LemmyV3Client
@@ -76,6 +77,11 @@ class Session(private val app: LifApp, val host: String, val account: Account?) 
     fun setSubscribed(community: Community, on: Boolean) {
         val others = subscriptions.filter { it.id != community.id }
         subscriptions = if (on) (others + community).sortedBy { it.name.lowercase() } else others
+    }
+
+    /** The user is looking at [items], the newest in the inbox, so there is no need to notify about them. */
+    fun sawMail(items: List<InboxItem>) {
+        if (account != null) scope.launch { app.mail.seen(account, items) }
     }
 
     /** Counts unread mail, at most every five minutes unless [now]. */

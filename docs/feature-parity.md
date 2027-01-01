@@ -187,7 +187,7 @@ All stage 4 unless pulled forward.
 
 | RIF behaviour | Lemmy | Stage | Notes |
 |---|---|---|---|
-| Inbox checks: off, 5 or 30 min, 1, 6 or 24 h | Adapt | 3 | WorkManager's minimum is 15 min |
+| Inbox checks: off, 5 or 30 min, 1, 6 or 24 h | Adapt | 3 | Built, and off by default. Android's minimum is 15 min. One notification for each account, opening its unread mail |
 | New post alerts per community | Adapt | 4 | Must poll; no push in v3 |
 | Post list and picture home screen widgets | Local | 4 | |
 | Export and import settings and history; Android backup | Local | 4 | |

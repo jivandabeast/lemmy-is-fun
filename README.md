@@ -16,7 +16,7 @@ LIF follows the way RIF, a much-missed Reddit reader, worked: a dense list of po
 ## Features
 
 - **Reading:** compact list or cards, threaded comments with previous, next, parent and child buttons, zoomable pictures, video, search, and light, dark and all-black themes. The main feed keeps your place between launches.
-- **Taking part:** vote, save, hide, subscribe, reply, edit, delete, report and block, with an inbox for replies, mentions and private messages.
+- **Taking part:** vote, save, hide, subscribe, reply, edit, delete, report and block, with an inbox for replies, mentions and private messages, and optional notifications for new ones.
 - **Accounts:** several at once, on any mix of servers, with two-factor login. You can also browse as a guest.
 - **Discover:** communities from the servers you choose, in one list. Look around a community on its own server before subscribing.
 
@@ -34,7 +34,7 @@ It needs Android 8.0 or later, and has been tested against Lemmy 0.19.22.
 
 ## Privacy
 
-There are no ads, analytics or trackers. LIF connects to the Lemmy servers you choose, to the sites that host the pictures, videos and links you view, and, in Discover, to the servers you switch on there. Your password isn't stored. The login token is encrypted with a key that stays on the device, and is left out of cloud backups on Android 12 and later.
+There are no ads, analytics or trackers. LIF connects to the Lemmy servers you choose, to the sites that host the pictures, videos and links you view, and, in Discover, to the servers you switch on there. If you turn on notifications, it also checks the servers you're logged in to in the background, without Google's push service. Your password isn't stored. The login token is encrypted with a key that stays on the device, and is left out of cloud backups on Android 12 and later.
 
 ## Building
 

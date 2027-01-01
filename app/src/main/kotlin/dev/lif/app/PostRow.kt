@@ -139,7 +139,7 @@ fun Thumbnail(view: PostView, onClick: () -> Unit) {
     ) {
         val image = view.imageUrl
         when {
-            post.nsfw -> Text("nsfw", color = LocalListColors.current.nsfw, style = MaterialTheme.typography.labelMedium)
+            view.hidesPicture -> Text("nsfw", color = LocalListColors.current.nsfw, style = MaterialTheme.typography.labelMedium)
             image != null -> AsyncImage(
                 model = sizedImage(image, 192), contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
@@ -151,6 +151,10 @@ fun Thumbnail(view: PostView, onClick: () -> Unit) {
         }
     }
 }
+
+/** Posts marked NSFW can still turn up in profiles and saved posts when the user has them off. */
+val PostView.hidesPicture: Boolean
+    @Composable get() = post.nsfw && !LocalSettings.current.showNsfw
 
 val PostView.imageUrl: String?
     get() = post.thumbnailUrl ?: post.url?.takeIf { post.urlContentType?.startsWith("image/") == true }

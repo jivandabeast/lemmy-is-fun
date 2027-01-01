@@ -1,0 +1,3 @@
+- Notifications for new inbox items. Turn them on in Settings.
+- Pictures of NSFW posts are shown when NSFW posts are on.
+- The inbox opens at the newest item.

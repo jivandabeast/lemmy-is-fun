@@ -1,5 +1,13 @@
 package dev.lif.app
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+import android.provider.Settings.EXTRA_APP_PACKAGE
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,13 +23,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 
 @Composable
@@ -55,6 +67,8 @@ fun SettingsScreen(app: LifApp, settings: Settings, onAddServer: () -> Unit, onB
             }
             Heading("Content")
             Toggle("Show NSFW posts", null, settings.showNsfw) { on -> save { it.copy(showNsfw = on) } }
+            Heading("Notifications")
+            MailChecks(settings.mailCheck) { choice -> save { it.copy(mailCheck = choice) } }
             Heading("Links")
             Caption("Open web links in", Modifier.padding(16.dp, 4.dp))
             BrowserChoices(settings.browser) { choice -> save { it.copy(browser = choice) } }
@@ -81,6 +95,33 @@ private fun BrowserChoices(current: String, onPick: (String) -> Unit) {
     Choice("LIF itself", current == IN_APP) { onPick(IN_APP) }
     tabs.forEach { (id, name) -> Choice("A $name tab inside LIF", current == id) { onPick(id) } }
     Choice(if (default == null) "The default browser" else "The default browser, $default", current == DEFAULT_BROWSER) { onPick(DEFAULT_BROWSER) }
+}
+
+@Composable
+private fun MailChecks(current: MailCheck, onPick: (MailCheck) -> Unit) {
+    val context = LocalContext.current
+    val manager = remember { context.getSystemService(NotificationManager::class.java) }
+    var allowed by remember { mutableStateOf(manager.areNotificationsEnabled()) }
+    LifecycleResumeEffect(Unit) {
+        allowed = manager.areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = manager.areNotificationsEnabled() }
+    Caption("Check the inbox of every account you're logged in to", Modifier.padding(16.dp, 4.dp))
+    MailCheck.entries.forEach { choice ->
+        Choice(choice.label, choice == current) {
+            onPick(choice)
+            if (choice != MailCheck.Off && !allowed && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    if (current == MailCheck.Off) return
+    if (allowed) Caption("Android may check later than this to save battery", Modifier.padding(16.dp, 4.dp))
+    else Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Android is blocking notifications from LIF", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+        CompactButton("allow") {
+            context.startActivity(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, context.packageName))
+        }
+    }
 }
 
 @Composable

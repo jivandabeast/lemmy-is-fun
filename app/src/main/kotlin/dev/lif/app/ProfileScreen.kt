@@ -144,7 +144,7 @@ fun ProfileScreen(app: LifApp, route: ProfileRoute, nav: NavController) {
                     }
                     if (person != null) MenuButton({ open -> GlyphButton("⋮", "More", onClick = open) }) { pick ->
                         DropdownMenuItem({ Text("Refresh") }, pick(model::refresh))
-                        if (mine) DropdownMenuItem({ Text("Inbox") }, pick { nav.navigate(InboxRoute) })
+                        if (mine) DropdownMenuItem({ Text("Inbox") }, pick { nav.navigate(InboxRoute()) })
                         else DropdownMenuItem({ Text("Send a message") }, pick { actions.message(person, null) })
                         DropdownMenuItem({ Text("Share") }, pick { context.shareText(person.actorId) })
                         DropdownMenuItem({ Text("Open in browser") }, pick { context.openInBrowser(person.actorId) })
