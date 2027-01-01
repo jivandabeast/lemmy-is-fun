@@ -1,0 +1,2 @@
+- Hide posts by title, community or website. Use "Filter posts like this" in a post's ⋯ menu, or Post filters in Settings.
+- Share links, text and pictures from other apps into LIF to start a post.

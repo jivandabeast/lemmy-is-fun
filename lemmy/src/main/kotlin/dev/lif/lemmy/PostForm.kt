@@ -24,7 +24,7 @@ data class PostForm(
 ) {
     /** As it is sent: without stray spaces, and with a complete link. */
     fun cleaned() = copy(
-        community = community.filterNot { it.isWhitespace() }.removePrefix("!").removePrefix("/c/"),
+        community = cleanName(community),
         title = title.trim(), url = completeLink(url) ?: url.trim(), text = text.trim(),
     )
 }
@@ -76,3 +76,16 @@ internal data class LinkResponse(val metadata: LinkMetadata = LinkMetadata())
 
 @Serializable
 internal data class LinkMetadata(val title: String? = null)
+
+private val webLink = Regex("""https?://\S+""")
+
+/** A post from what another app shared: usually a link, often with the page's title beside it or as the [subject]. */
+fun sharedPost(shared: String, subject: String?): PostForm {
+    val link = webLink.find(shared)?.value ?: return PostForm(title = titleFrom(subject), text = shared.trim())
+    val rest = shared.replaceFirst(link, "").trim()
+    val title = titleFrom(subject).ifEmpty { titleFrom(rest) }
+    return PostForm(title = title, url = link, text = rest.takeIf { it != title }.orEmpty())
+}
+
+/** [text] if it could be a title, or nothing. */
+private fun titleFrom(text: String?) = text?.trim()?.takeIf { '\n' !in it && it.length <= 200 }.orEmpty()

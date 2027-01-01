@@ -1,5 +1,6 @@
 package dev.lif.app
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -14,13 +15,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import dev.lif.lemmy.CommentView
 import dev.lif.lemmy.Community
+import dev.lif.lemmy.FilterKind
 import dev.lif.lemmy.LemmyException
 import dev.lif.lemmy.Person
+import dev.lif.lemmy.PostFilter
 import dev.lif.lemmy.PostForm
 import dev.lif.lemmy.PostView
 import dev.lif.lemmy.address
 import dev.lif.lemmy.communityNameOn
 import dev.lif.lemmy.crosspost
+import dev.lif.lemmy.fullName
+import dev.lif.lemmy.hostOf
 import dev.lif.lemmy.voted
 import kotlinx.coroutines.launch
 
@@ -30,6 +35,8 @@ sealed interface Ask {
     /** Something a guest preview can't do. */
     data class LeavePreview(val what: String) : Ask
     data class Confirm(val text: String, val button: String, val run: () -> Unit) : Ask
+    /** Which posts like [view] to hide from now on. */
+    data class Filter(val view: PostView) : Ask
     data class Report(val what: String, val send: suspend (String) -> Unit) : Ask
 }
 
@@ -106,6 +113,20 @@ class Actions(
     fun edit(comment: CommentView) {
         session.editorText = comment.comment.content
         onEditor(EditorRoute(EditorKind.EditComment.name, targetId = comment.comment.id))
+    }
+
+    fun addFilter(filter: PostFilter) {
+        session.scope.launch {
+            app.settings.update { it.copy(filters = (it.filters + filter).distinct(), filtersOn = true) }
+            app.toast("Filter added. Change it in Settings")
+        }
+    }
+
+    /** Starts a post from what another app shared. */
+    fun newPost(shared: PostForm, image: Uri?) = asUser("post") {
+        session.editorPost = shared
+        session.editorImage = image
+        onPostEditor(PostEditorRoute(PostEditorKind.New.name, shared = true))
     }
 
     /** Starts a post, in [community] if given. */
@@ -275,6 +296,17 @@ fun AskDialog(actions: Actions) {
             Text("You're a guest on ${actions.session.host}, so you can't ${ask.what} here. You can on $home, which gets this community's new posts once you subscribe.")
         }
         is Ask.Confirm -> Dialog(close, ask.button, { close(); ask.run() }) { Text(ask.text) }
+        is Ask.Filter -> FilterDialog(
+            PostFilter(FilterKind.Community, ask.view.community.fullName), close,
+            suggest = { kind ->
+                when (kind) {
+                    FilterKind.Title -> ""
+                    FilterKind.Community -> ask.view.community.fullName
+                    FilterKind.Site -> ask.view.post.url?.let { hostOf(it).removePrefix("www.") }.orEmpty()
+                }
+            },
+            onSave = actions::addFilter,
+        )
         is Ask.Report -> {
             var reason by rememberSaveable { mutableStateOf("") }
             Dialog(close, "Report", enabled = reason.isNotBlank(), onConfirm = {

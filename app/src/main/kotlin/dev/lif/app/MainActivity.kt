@@ -2,6 +2,7 @@ package dev.lif.app
 
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -21,6 +22,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
@@ -36,8 +38,10 @@ import dev.lif.lemmy.LemmyException
 import dev.lif.lemmy.LemmyV3Client
 import dev.lif.lemmy.LinkTarget
 import dev.lif.lemmy.Listing
+import dev.lif.lemmy.PostForm
 import dev.lif.lemmy.address
 import dev.lif.lemmy.resolveLink
+import dev.lif.lemmy.sharedPost
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -53,6 +57,7 @@ import kotlinx.serialization.Serializable
 /** [name] is `name`, or `name@server` for someone from elsewhere. */
 @Serializable data class ProfileRoute(val name: String)
 @Serializable data object SettingsRoute
+@Serializable data object FiltersRoute
 @Serializable data object DiscoverRoute
 /** The community called [name] on [host], as a guest there. */
 @Serializable data class PreviewRoute(val host: String, val name: String)
@@ -63,7 +68,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class EditorRoute(val kind: String, val postId: Long = 0, val targetId: Long = 0, val name: String = "")
 
 /** [kind] is a [PostEditorKind]. [postId] is the post being edited or crossposted. */
-@Serializable data class PostEditorRoute(val kind: String, val postId: Long = 0)
+@Serializable data class PostEditorRoute(val kind: String, val postId: Long = 0, val shared: Boolean = false)
 
 /** The thread around a comment, starting up to [above] levels higher. */
 fun threadAt(postId: Long, comment: Comment, above: Int): ThreadRoute {
@@ -75,9 +80,24 @@ class MainActivity : ComponentActivity() {
     /** Address of the account whose inbox a tapped notification asks for, until it is open. */
     private var inboxOf by mutableStateOf<String?>(null)
 
+    /** What another app shared, until the post editor has it. Waits for the user to log in. */
+    private var shared by mutableStateOf<Shared?>(null)
+
+    private class Shared(val post: PostForm, val image: Uri?)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        take(intent)
+    }
+
+    private fun take(intent: Intent) {
         inboxOf = intent.getStringExtra(INBOX_OF)
+        if (intent.action != Intent.ACTION_SEND) return
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val post = sharedPost(text, intent.getStringExtra(Intent.EXTRA_SUBJECT))
+        // Only what another app hands out. A file address could point at LIF's own private files.
+        val image = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { it.scheme == "content" }
+        if (image != null || post != PostForm()) shared = Shared(post, image) else toast("There's nothing in that to post")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,7 +105,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Coming back through the recent apps list brings the same intent, which was dealt with before.
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!again) inboxOf = intent.getStringExtra(INBOX_OF)
+        if (!again) take(intent)
         val app = application as LifApp
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -125,7 +145,10 @@ class MainActivity : ComponentActivity() {
         val actions = remember {
             settings.host?.let {
                 Actions(app.session(it, account), app, onLogin = { nav.navigate(LoginRoute(it)) }, onEditor = { route -> nav.navigate(route) },
-                    onPostEditor = { route -> nav.navigate(route) },
+                    onPostEditor = { route ->
+                        // A post left open has its draft, which the new screen asks about. Two at once would overwrite each other's.
+                        nav.navigate(route) { if (route.shared) popUpTo<PostEditorRoute> { inclusive = true } }
+                    },
                     onProfile = { person -> nav.navigate(ProfileRoute(person.address)) })
             }
         }
@@ -188,13 +211,19 @@ class MainActivity : ComponentActivity() {
                     PreviewScreen(app, it.toRoute(), settings.browser, actions, nav, ::openCommunity)
                 }
                 composable<SettingsRoute> {
-                    SettingsScreen(app, settings, onAddServer = { nav.navigate(ServerRoute) }) { nav.popBackStack() }
+                    SettingsScreen(app, settings, onAddServer = { nav.navigate(ServerRoute) }, onFilters = { nav.navigate(FiltersRoute) }) { nav.popBackStack() }
                 }
+                composable<FiltersRoute> { FiltersScreen(app, settings) { nav.popBackStack() } }
             }
             LaunchedEffect(inboxOf) {
                 if (account == null || inboxOf != account.address) return@LaunchedEffect
                 inboxOf = null
                 nav.navigate(InboxRoute(unread = true)) { popUpTo<InboxRoute> { inclusive = true } }
+            }
+            LaunchedEffect(shared) {
+                val post = shared ?: return@LaunchedEffect
+                if (account != null) shared = null
+                actions.newPost(post.post, post.image) // Asks a guest to log in, after which this runs again.
             }
             AskDialog(actions)
             if (actions.session.expired && account != null) Dialog(

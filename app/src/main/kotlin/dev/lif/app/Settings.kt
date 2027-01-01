@@ -8,9 +8,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.lif.lemmy.CommentSort
+import dev.lif.lemmy.PostFilter
 import dev.lif.lemmy.PostSort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 
 enum class ThemeMode(val label: String) { System("Follow system"), Light("Light"), Dark("Dark") }
 
@@ -50,6 +53,9 @@ data class Settings(
     val cardTextLines: Int = 5,
     val formattingBar: Boolean = false,
     val mailCheck: MailCheck = MailCheck.Off,
+    val filters: List<PostFilter> = emptyList(),
+    /** False pauses all the filters without losing them. */
+    val filtersOn: Boolean = true,
 )
 
 private val Context.store by preferencesDataStore("settings")
@@ -73,6 +79,8 @@ class SettingsStore(private val context: Context) {
     private val cards = booleanPreferencesKey("cards")
     private val cardText = intPreferencesKey("card_text_lines")
     private val mailCheck = stringPreferencesKey("mail_check")
+    private val filters = stringPreferencesKey("filters")
+    private val filtersOn = booleanPreferencesKey("filters_on")
     private val visited = stringPreferencesKey("visited")
 
     val settings: Flow<Settings> = context.store.data.map(::read)
@@ -98,6 +106,8 @@ class SettingsStore(private val context: Context) {
             cardTextLines = p[cardText] ?: d.cardTextLines,
             formattingBar = p[formatting] ?: d.formattingBar,
             mailCheck = enumOr(p[mailCheck], d.mailCheck),
+            filters = p[filters]?.let(::readFilters) ?: d.filters,
+            filtersOn = p[filtersOn] ?: d.filtersOn,
         )
     }
 
@@ -125,6 +135,8 @@ class SettingsStore(private val context: Context) {
             p[cards] = next.cards
             p[cardText] = next.cardTextLines
             p[mailCheck] = next.mailCheck.name
+            p[filters] = Json.encodeToString(next.filters)
+            p[filtersOn] = next.filtersOn
         }
     }
 
@@ -140,6 +152,12 @@ class SettingsStore(private val context: Context) {
     private companion object {
         const val MAX_VISITED = 2000
     }
+}
+
+private fun readFilters(stored: String): List<PostFilter> = try {
+    Json.decodeFromString(stored)
+} catch (_: SerializationException) {
+    emptyList()
 }
 
 private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =

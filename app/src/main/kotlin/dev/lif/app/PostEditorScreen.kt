@@ -68,6 +68,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -86,10 +87,14 @@ fun PostEditorScreen(app: LifApp, session: Session, settings: Settings, route: P
     val me = session.account?.address.orEmpty()
     // There is one draft for new posts, wherever it was started, so it can't get lost in another community.
     val draftKey = "$me post ${route.kind} ${route.postId}"
-    val start = rememberSaveable(saver = formSaver) { session.editorPost ?: PostForm() }
+    val given = rememberSaveable(saver = formSaver) { session.editorPost ?: PostForm() }
+    // Something shared is the user's own work from the start, so it can be sent or kept as it is.
+    val start = if (route.shared) PostForm() else given
+    /** An older draft that something shared would replace. The user decides. */
+    var clash by remember { mutableStateOf<PostForm?>(null) }
     // The text is kept apart, because formatting needs to know where the cursor is.
-    var form by rememberSaveable(stateSaver = formSaver) { mutableStateOf(start) }
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start.text)) }
+    var form by rememberSaveable(stateSaver = formSaver) { mutableStateOf(given) }
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(given.text)) }
     var ready by rememberSaveable { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Pair<PostField?, String>?>(null) }
@@ -104,20 +109,34 @@ fun PostEditorScreen(app: LifApp, session: Session, settings: Settings, route: P
     }
     val busy = sending || picture.uploading
 
+    fun restore(draft: PostForm) {
+        form = draft
+        text = TextFieldValue(draft.text, TextRange(draft.text.length))
+    }
+
     LaunchedEffect(Unit) {
         if (!ready) {
-            app.drafts.get(draftKey)?.let { saved ->
+            val draft = app.drafts.get(draftKey)?.let { saved ->
                 try {
-                    form = Json.decodeFromString<PostForm>(saved)
-                    text = TextFieldValue(form.text, TextRange(form.text.length))
-                    app.toast("Restored your draft")
+                    Json.decodeFromString<PostForm>(saved)
                 } catch (_: SerializationException) {
                     app.drafts.remove(draftKey) // From another version of the app.
+                    null
                 }
             }
+            if (draft != null && route.shared) {
+                clash = draft
+                snapshotFlow { clash }.first { it == null }
+            } else if (draft != null) {
+                restore(draft)
+                app.toast("Restored your draft")
+            }
             ready = true
+            session.editorImage?.let(picture.take)
+            session.editorImage = null
         }
-        snapshotFlow { form.copy(text = text.text) }.drop(1).debounce(600).collect {
+        // What was shared is worth keeping before the first change, and it replaces the older draft.
+        snapshotFlow { form.copy(text = text.text) }.drop(if (route.shared) 0 else 1).debounce(600).collect {
             if (!sending) if (it != start) app.drafts.put(draftKey, Json.encodeToString(it)) else app.drafts.remove(draftKey)
         }
     }
@@ -209,6 +228,15 @@ fun PostEditorScreen(app: LifApp, session: Session, settings: Settings, route: P
         }
     }
 
+    clash?.let { draft ->
+        val name = draft.title.ifBlank { draft.url.ifBlank { "without a title" } }
+        // Closing the question keeps the draft, because that loses nothing that can't be shared again.
+        val openDraft = { session.editorImage = null; restore(draft); clash = null }
+        Dialog(openDraft, "Use what I shared", {
+            draft.image?.let { session.scope.launch { session.discard(it) } }
+            clash = null
+        }, cancel = "Open my draft") { Text("You have an unfinished post: $name. Starting a new one replaces it.") }
+    }
     if (leaving) Dialog({ leaving = false }, "Keep draft", { close(keepDraft = true) }, cancel = "Keep writing") {
         Column {
             Text("You haven't sent this. Keep it as a draft for next time?")
@@ -304,7 +332,9 @@ private fun LinkField(
     }
 }
 
-private class PicturePicker(val uploading: Boolean, val progress: Float, val pick: () -> Unit, val cancel: () -> Unit)
+private class PicturePicker(
+    val uploading: Boolean, val progress: Float, val pick: () -> Unit, val take: (Uri) -> Unit, val cancel: () -> Unit,
+)
 
 /** Lets the user choose a picture and uploads it to their own server. */
 @Composable
@@ -330,12 +360,12 @@ private fun rememberPicturePicker(app: LifApp, session: Session, onError: (Strin
         }
     }
 
-    val launcher = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val image = app.imageAt(uri)
+    fun take(uri: Uri) {
+        val image = app.imageAt(uri) ?: return onError("That isn't a picture LIF can read")
         // Shrinking would stop a GIF from moving.
         if (Build.VERSION.SDK_INT >= 28 && image.size > LARGE && image.type != "image/gif") large = uri to image else upload { image }
     }
+    val launcher = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) take(uri) }
     large?.let { (uri, image) ->
         Dialog({ large = null }, "Shrink it", {
             large = null
@@ -349,21 +379,29 @@ private fun rememberPicturePicker(app: LifApp, session: Session, onError: (Strin
     }
     return PicturePicker(
         job != null, progress, pick = { launcher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
-        cancel = { job?.cancel() },
+        take = ::take, cancel = { job?.cancel() },
     )
 }
 
 private const val LARGE = 4_000_000L
 private const val SHRUNK_SIDE = 2560
 
-private fun Context.imageAt(uri: Uri): ImageUpload {
-    val type = contentResolver.getType(uri) ?: "image/jpeg"
-    val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
-        ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } ?: -1L
-    // The real file name can say more than the user means to share.
-    return ImageUpload("picture.${type.substringAfter('/')}", type, size) {
-        contentResolver.openInputStream(uri) ?: throw IOException("No content")
+/** The picture another app offers at [uri]. Null if it is something else, or not for LIF to read. */
+private fun Context.imageAt(uri: Uri): ImageUpload? = try {
+    contentResolver.getType(uri)?.takeIf { it.startsWith("image/") }?.let { type ->
+        val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } ?: -1L
+        // The real file name can say more than the user means to share.
+        ImageUpload("picture.${type.substringAfter('/')}", type, size) {
+            try {
+                contentResolver.openInputStream(uri) ?: throw IOException("No content")
+            } catch (e: SecurityException) {
+                throw IOException(e)
+            }
+        }
     }
+} catch (_: SecurityException) {
+    null
 }
 
 @androidx.annotation.RequiresApi(28)

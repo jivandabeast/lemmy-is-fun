@@ -16,8 +16,9 @@ LIF follows the way RIF, a much-missed Reddit reader, worked: a dense list of po
 ## Features
 
 - **Reading:** compact list or cards, threaded comments with previous, next, parent and child buttons, zoomable pictures, video, search, and light, dark and all-black themes. The main feed keeps your place between launches.
-- **Taking part:** post links, text and pictures, crosspost, vote, save, hide, subscribe, reply, edit, delete, report and block, with an inbox for replies, mentions and private messages, and optional notifications for new ones.
+- **Taking part:** post links, text and pictures, crosspost, share into LIF from other apps, vote, save, hide, subscribe, reply, edit, delete, report and block, with an inbox for replies, mentions and private messages, and optional notifications for new ones.
 - **Accounts:** several at once, on any mix of servers, with two-factor login. You can also browse as a guest.
+- **Filters:** hide posts by words in the title, by community or by website, everywhere or in one community.
 - **Discover:** communities from the servers you choose, in one list. Look around a community on its own server before subscribing.
 
 ## Installing
@@ -28,7 +29,7 @@ LIF isn't registered with Google's [developer verification](https://developer.an
 
 ## Status
 
-LIF is at an early stage. You can't yet filter posts by keyword or website, use moderator tools, or manage your blocks in one list. The full list of what is done and planned is in [docs/feature-parity.md](docs/feature-parity.md).
+LIF is at an early stage. You can't yet use moderator tools, search comments, or manage your blocks in one list. The full list of what is done and planned is in [docs/feature-parity.md](docs/feature-parity.md).
 
 It needs Android 8.0 or later, and has been tested against Lemmy 0.19.22.
 

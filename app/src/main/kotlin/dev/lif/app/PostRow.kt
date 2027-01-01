@@ -201,6 +201,7 @@ fun MoreItems(view: PostView, onCommunity: () -> Unit, pick: (() -> Unit) -> (()
     view.post.url?.let { url -> item("Open link in browser") { context.openInBrowser(url) } }
     item("Open comments in browser") { context.openInBrowser(view.post.apId) }
     if (!view.post.deleted) item("Crosspost") { actions.crosspost(view) }
+    item("Filter posts like this") { actions.ask = Ask.Filter(view) }
     if (mine) {
         if (view.post.deleted) item("Restore") { actions.setDeleted(view, false) } else item("Delete") { actions.delete(view) }
     } else if (actions.loggedIn) {

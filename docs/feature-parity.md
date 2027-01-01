@@ -120,7 +120,7 @@ Lemmy also has Old, Most Comments and New Comments.
 
 | RIF behaviour | Lemmy | Stage | Notes |
 |---|---|---|---|
-| Submit link, image or text | Yes | 3 | Built as one form, because Lemmy posts can combine all three. Sharing into LIF from other apps still to add |
+| Submit link, image or text | Yes | 3 | Built as one form, because Lemmy posts can combine all three. Other apps can share links, text and pictures into it |
 | Suggest a title from the URL | Yes | 3 | Built |
 | Upload an image with preview and progress | Yes | 3 | Built. To the user's server, not Imgur. Offers to shrink pictures over 4 MB |
 | Show community rules while submitting | Adapt | 3 | Built: a button opens the sidebar |
@@ -163,8 +163,8 @@ Lemmy also has Old, Most Comments and New Comments.
 | RIF behaviour | Lemmy | Stage | Notes |
 |---|---|---|---|
 | Search posts, in one community or everywhere, with sort and time | Yes | 1 | Lemmy also finds comments, communities and users |
-| Filters by title, community and domain, optionally per community | Local | 3 | Flair filters need v4 tags |
-| Filters ignored when visiting that community directly | Local | 3 | |
+| Filters by title, community and domain, optionally per community | Local | 3 | Built, for feeds but not search results. Flair filters need v4 tags |
+| Filters ignored when visiting that community directly | Local | 3 | Built: community filters only. Title and website filters still work there |
 | Hide NSFW | Yes | 1 | |
 
 ## Moderation

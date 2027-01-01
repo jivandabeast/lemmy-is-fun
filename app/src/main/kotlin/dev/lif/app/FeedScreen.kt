@@ -208,7 +208,16 @@ fun FeedScreen(app: LifApp, route: FeedRoute, nav: NavController) {
     val host = session.host
     val model = viewModel { FeedViewModel(app, session, route) }
     // Reads the current state of each post, so hiding, deleting and blocking take rows away at once.
-    val shown = model.posts.filter { raw -> session.posts.current(raw).let { session.shows(it) && !it.hidden } }
+    val settings = LocalSettings.current
+    val filters = if (settings.filtersOn && !route.saved) settings.filters else emptyList()
+    val shown = model.posts.filter { raw ->
+        val view = session.posts.current(raw)
+        session.shows(view) && !view.hidden && filters.none { it.hides(view, inCommunity = route.community != null) }
+    }
+    // A filter that matches nearly everything would otherwise load page after page without showing anything.
+    val unseen = model.posts.size - 1 - (shown.lastOrNull()?.let { last -> model.posts.indexOfLast { it.post.id == last.post.id } } ?: -1)
+    var patience by remember { mutableIntStateOf(PATIENCE) }
+    val paused by rememberUpdatedState(unseen >= patience)
     val visited by app.settings.visitedPosts.collectAsStateWithLifecycle(emptySet())
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -325,6 +334,12 @@ fun FeedScreen(app: LifApp, route: FeedRoute, nav: NavController) {
                                 CompactButton("open in browser") { context.openInBrowser(communityPage(name)) }
                             }
                         }
+                        if (paused && !model.loading && !model.atEnd && model.error == null) Column(
+                            Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text("The last $unseen posts are hidden", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            CompactButton("keep looking") { patience = unseen + PATIENCE; model.loadMore() }
+                        }
                         if (model.fetching) Text(
                             "$host is fetching this community. The first posts can take a few seconds.",
                             Modifier.fillMaxWidth().padding(horizontal = 24.dp), textAlign = TextAlign.Center,
@@ -359,7 +374,7 @@ fun FeedScreen(app: LifApp, route: FeedRoute, nav: NavController) {
         snapshotFlow {
             val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             // Reading the size re-checks after each page, in case one page doesn't fill the screen.
-            last >= list.layoutInfo.totalItemsCount - 9 && model.posts.isNotEmpty() && !model.loading
+            last >= list.layoutInfo.totalItemsCount - 9 && model.posts.isNotEmpty() && !model.loading && !paused
         }.collect { near -> if (near) model.loadMore() }
     }
     if (sidebar) SidebarSheet(route.community) { sidebar = false }
@@ -378,6 +393,9 @@ private fun UndoHide(actions: Actions) {
         CompactButton("✕", Modifier.semantics { contentDescription = "Dismiss" }) { actions.session.lastHidden = null }
     }
 }
+
+/** How many hidden posts in a row to load before asking whether to go on. */
+private const val PATIENCE = 150
 
 private val sortTabs = listOf(
     PostSort.Active, PostSort.Hot, PostSort.New, PostSort.Scaled, PostSort.TopDay, PostSort.Controversial,

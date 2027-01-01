@@ -1,5 +1,6 @@
 package dev.lif.app
 
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -44,6 +45,8 @@ class Session(private val app: LifApp, val host: String, val account: Account?) 
     /** What the editor is about to change or answer, handed over when it opens. */
     var editorText: String? = null
     var editorPost: PostForm? = null
+    /** A picture another app shared, to upload as the post editor opens. */
+    var editorImage: Uri? = null
 
     private var unreadChecked = 0L
 

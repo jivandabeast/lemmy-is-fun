@@ -37,7 +37,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(app: LifApp, settings: Settings, onAddServer: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(app: LifApp, settings: Settings, onAddServer: () -> Unit, onFilters: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     fun save(change: (Settings) -> Settings) { scope.launch { app.settings.update(change) } }
 
@@ -67,6 +67,11 @@ fun SettingsScreen(app: LifApp, settings: Settings, onAddServer: () -> Unit, onB
             }
             Heading("Content")
             Toggle("Show NSFW posts", null, settings.showNsfw) { on -> save { it.copy(showNsfw = on) } }
+            Column(Modifier.fillMaxWidth().clickable(onClick = onFilters).padding(16.dp, 8.dp)) {
+                Text("Post filters")
+                val count = plural(settings.filters.size.toLong(), "filter")
+                Caption(if (settings.filters.isEmpty()) "Hide posts by title, community or website" else if (settings.filtersOn) count else "$count, turned off")
+            }
             Heading("Notifications")
             MailChecks(settings.mailCheck) { choice -> save { it.copy(mailCheck = choice) } }
             Heading("Links")
